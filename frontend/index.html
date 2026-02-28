@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>ZENQ Smart Traffic</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <style>
+        #map { height: 90vh; }
+        body { margin: 0; }
+        .controls {
+            padding: 10px;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <select id="type">
+        <option value="convoy">Convoy</option>
+        <option value="accident">Accident</option>
+    </select>
+</div>
+
+<div id="map"></div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    const map = L.map('map').setView([13.0827, 80.2707], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    let diversionLine1;
+    let diversionLine2;
+    let impactCircle;
+    let emergencyRoute;
+    let ambulanceMarker;
+
+    map.on('click', async function(e) {
+
+        const type = document.getElementById("type").value;
+
+        if (diversionLine1) map.removeLayer(diversionLine1);
+        if (diversionLine2) map.removeLayer(diversionLine2);
+        if (impactCircle) map.removeLayer(impactCircle);
+        if (emergencyRoute) map.removeLayer(emergencyRoute);
+        if (ambulanceMarker) map.removeLayer(ambulanceMarker);
+
+        const marker = L.marker(e.latlng).addTo(map);
+
+        const response = await fetch("http://127.0.0.1:8000/add-disruption", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                type: type,
+                severity: "high",
+                location: e.latlng.lat + "," + e.latlng.lng
+            })
+        });
+
+        const data = await response.json();
+
+        // Impact zone
+        impactCircle = L.circle(e.latlng, {
+            color: 'red',
+            fillColor: '#f03',
+            fillOpacity: 0.3,
+            radius: 800
+        }).addTo(map);
+
+        // Diversion route 1 (Blue)
+        diversionLine1 = L.polyline([
+            [e.latlng.lat, e.latlng.lng],
+            [e.latlng.lat + 0.01, e.latlng.lng + 0.01],
+            [e.latlng.lat + 0.02, e.latlng.lng]
+        ], {
+            color: 'blue',
+            weight: 5
+        }).addTo(map);
+
+        // Diversion route 2 (Blue split)
+        diversionLine2 = L.polyline([
+            [e.latlng.lat, e.latlng.lng],
+            [e.latlng.lat - 0.01, e.latlng.lng + 0.01],
+            [e.latlng.lat - 0.02, e.latlng.lng]
+        ], {
+            color: 'blue',
+            weight: 5,
+            dashArray: '5,5'
+        }).addTo(map);
+
+        // Emergency corridor (Green)
+        emergencyRoute = L.polyline([
+            [e.latlng.lat, e.latlng.lng],
+            [e.latlng.lat + 0.015, e.latlng.lng - 0.015]
+        ], {
+            color: 'green',
+            weight: 6
+        }).addTo(map);
+
+        // Ambulance marker
+        ambulanceMarker = L.marker(
+            [e.latlng.lat + 0.015, e.latlng.lng - 0.015]
+        ).addTo(map)
+        .bindPopup("🚑 Emergency Corridor Active");
+
+        marker.bindPopup(
+            "<b>Type:</b> " + data.type +
+            "<br><b>Congestion:</b> " + data.predicted_congestion +
+            "<br><b>Delay:</b> " + data.estimated_delay +
+            "<br><b>Smart Diversion Activated</b>"
+        ).openPopup();
+    });
+</script>
+
+</body>
+</html>
